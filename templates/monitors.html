@@ -1,0 +1,329 @@
+{% extends "base.html" %}
+
+{% block title %}Manage Monitors - Uptime Monitor{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="header fade-in">
+        <h1>Manage Monitors</h1>
+        <p>Create, edit, and delete monitors</p>
+        
+        <div class="nav">
+            <a href="/">← Dashboard</a>
+            <button onclick="showCreateModal()" class="btn btn-primary">+ Add Monitor</button>
+        </div>
+    </div>
+    
+    <div id="monitors-list">
+        <div class="loading">Loading monitors...</div>
+    </div>
+</div>
+
+<!-- Create/Edit Modal -->
+<div id="monitor-modal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.8); z-index: 1000; padding: 20px; overflow-y: auto;">
+    <div class="card" style="max-width: 600px; margin: 40px auto;">
+        <h2 id="modal-title">Add Monitor</h2>
+        
+        <form id="monitor-form" style="margin-top: 20px;">
+            <input type="hidden" id="monitor-id">
+            
+            <div style="margin-bottom: 20px;">
+                <label style="display: block; margin-bottom: 8px; color: #a5b4fc;">Monitor Name</label>
+                <input type="text" id="name" required 
+                       style="width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; color: #e4e4e7;">
+            </div>
+            
+            <div style="margin-bottom: 20px;">
+                <label style="display: block; margin-bottom: 8px; color: #a5b4fc;">Monitor Type</label>
+                <select id="type" required onchange="updateConfigFields()"
+                        style="width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; color: #e4e4e7;">
+                    <option value="http">HTTP Status</option>
+                    <option value="keyword">Keyword Monitor</option>
+                    <option value="json">JSON Value</option>
+                    <option value="ssl">SSL Certificate</option>
+                    <option value="tcp">TCP Port</option>
+                    <option value="heartbeat">Heartbeat</option>
+                    <option value="domain">Domain</option>
+                    <option value="cron">Cron Job</option>
+                </select>
+            </div>
+            
+            <div style="margin-bottom: 20px;">
+                <label style="display: block; margin-bottom: 8px; color: #a5b4fc;">Target URL/Host</label>
+                <input type="text" id="target" required placeholder="https://example.com"
+                       style="width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; color: #e4e4e7;">
+                <small style="color: #9ca3af; font-size: 0.85rem;" id="target-hint">Full URL for HTTP monitors</small>
+            </div>
+            
+            <!-- Config fields (dynamic based on type) -->
+            <div id="config-fields"></div>
+            
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px;">
+                <div>
+                    <label style="display: block; margin-bottom: 8px; color: #a5b4fc;">Check Interval (seconds)</label>
+                    <input type="number" id="interval" value="60" min="10" required
+                           style="width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; color: #e4e4e7;">
+                </div>
+                
+                <div>
+                    <label style="display: block; margin-bottom: 8px; color: #a5b4fc;">Timeout (seconds)</label>
+                    <input type="number" id="timeout" value="10" min="1" required
+                           style="width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; color: #e4e4e7;">
+                </div>
+            </div>
+            
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px;">
+                <div>
+                    <label style="display: block; margin-bottom: 8px; color: #a5b4fc;">Retries</label>
+                    <input type="number" id="retries" value="3" min="1" max="10" required
+                           style="width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; color: #e4e4e7;">
+                </div>
+                
+                <div>
+                    <label style="display: block; margin-bottom: 8px; color: #a5b4fc;">Failure Threshold</label>
+                    <input type="number" id="failure_threshold" value="3" min="1" max="10" required
+                           style="width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; color: #e4e4e7;">
+                </div>
+            </div>
+            
+            <div style="display: flex; gap: 10px; margin-top: 25px;">
+                <button type="submit" class="btn btn-primary" style="flex: 1;">Save Monitor</button>
+                <button type="button" onclick="hideModal()" class="btn" style="flex: 1;">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let monitors = [];
+
+function updateConfigFields() {
+    const type = document.getElementById('type').value;
+    const configDiv = document.getElementById('config-fields');
+    const targetHint = document.getElementById('target-hint');
+    
+    configDiv.innerHTML = '';
+    
+    if (type === 'keyword') {
+        configDiv.innerHTML = `
+            <div style="margin-bottom: 20px;">
+                <label style="display: block; margin-bottom: 8px; color: #a5b4fc;">Keyword to Find</label>
+                <input type="text" id="config-keyword" placeholder="search" required
+                       style="width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; color: #e4e4e7;">
+            </div>
+        `;
+        targetHint.textContent = 'URL to search for keyword';
+    } else if (type === 'json') {
+        configDiv.innerHTML = `
+            <div style="margin-bottom: 20px;">
+                <label style="display: block; margin-bottom: 8px; color: #a5b4fc;">JSON Path</label>
+                <input type="text" id="config-json_path" placeholder="status" required
+                       style="width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; color: #e4e4e7;">
+                <small style="color: #9ca3af; font-size: 0.85rem;">e.g., "data.status" for nested values</small>
+            </div>
+            <div style="margin-bottom: 20px;">
+                <label style="display: block; margin-bottom: 8px; color: #a5b4fc;">Expected Value</label>
+                <input type="text" id="config-expected_value" placeholder="ok" required
+                       style="width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; color: #e4e4e7;">
+            </div>
+        `;
+        targetHint.textContent = 'JSON API endpoint URL';
+    } else if (type === 'heartbeat' || type === 'cron') {
+        configDiv.innerHTML = `
+            <div style="margin-bottom: 20px;">
+                <label style="display: block; margin-bottom: 8px; color: #a5b4fc;">Expected Interval (seconds)</label>
+                <input type="number" id="config-expected_interval" value="300" min="60" required
+                       style="width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; color: #e4e4e7;">
+                <small style="color: #9ca3af; font-size: 0.85rem;">How often you expect to receive a ping</small>
+            </div>
+            ${type === 'cron' ? `
+            <div style="margin-bottom: 20px;">
+                <label style="display: block; margin-bottom: 8px; color: #a5b4fc;">Grace Period (seconds)</label>
+                <input type="number" id="config-grace_period" value="300" min="0" required
+                       style="width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; color: #e4e4e7;">
+            </div>` : ''}
+        `;
+        targetHint.textContent = type === 'heartbeat' ? 'heartbeat://service-name' : 'cron://job-name';
+    } else if (type === 'tcp') {
+        targetHint.textContent = 'host:port (e.g., example.com:443)';
+    } else if (type === 'domain') {
+        targetHint.textContent = 'domain.com (without https://)';
+    } else {
+        targetHint.textContent = 'Full URL for HTTP/SSL monitors';
+    }
+}
+
+function showCreateModal() {
+    document.getElementById('modal-title').textContent = 'Add Monitor';
+    document.getElementById('monitor-form').reset();
+    document.getElementById('monitor-id').value = '';
+    updateConfigFields();
+    document.getElementById('monitor-modal').style.display = 'block';
+}
+
+function showEditModal(monitor) {
+    document.getElementById('modal-title').textContent = 'Edit Monitor';
+    document.getElementById('monitor-id').value = monitor.id;
+    document.getElementById('name').value = monitor.name;
+    document.getElementById('type').value = monitor.type;
+    document.getElementById('target').value = monitor.target;
+    document.getElementById('interval').value = monitor.interval;
+    document.getElementById('timeout').value = monitor.timeout;
+    document.getElementById('retries').value = monitor.retries;
+    document.getElementById('failure_threshold').value = monitor.failure_threshold;
+    
+    updateConfigFields();
+    
+    // Fill config fields
+    if (monitor.config) {
+        const config = JSON.parse(monitor.config);
+        for (const [key, value] of Object.entries(config)) {
+            const field = document.getElementById(`config-${key}`);
+            if (field) field.value = value;
+        }
+    }
+    
+    document.getElementById('monitor-modal').style.display = 'block';
+}
+
+function hideModal() {
+    document.getElementById('monitor-modal').style.display = 'none';
+}
+
+document.getElementById('monitor-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const monitorId = document.getElementById('monitor-id').value;
+    const config = {};
+    
+    // Collect config fields
+    const configInputs = document.querySelectorAll('[id^="config-"]');
+    configInputs.forEach(input => {
+        const key = input.id.replace('config-', '');
+        config[key] = input.value;
+    });
+    
+    const data = {
+        name: document.getElementById('name').value,
+        type: document.getElementById('type').value,
+        target: document.getElementById('target').value,
+        interval: parseInt(document.getElementById('interval').value),
+        timeout: parseInt(document.getElementById('timeout').value),
+        retries: parseInt(document.getElementById('retries').value),
+        failure_threshold: parseInt(document.getElementById('failure_threshold').value),
+        config: config
+    };
+    
+    try {
+        let response;
+        if (monitorId) {
+            // Update
+            response = await fetch(`/api/monitors/${monitorId}`, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(data)
+            });
+        } else {
+            // Create
+            response = await fetch('/api/monitors/create', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(data)
+            });
+        }
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            hideModal();
+            loadMonitors();
+        } else {
+            alert('Error: ' + result.error);
+        }
+    } catch (error) {
+        alert('Error saving monitor: ' + error);
+    }
+});
+
+async function toggleMonitor(id) {
+    if (!confirm('Toggle this monitor?')) return;
+    
+    const response = await fetch(`/api/monitors/${id}/toggle`, {method: 'POST'});
+    const result = await response.json();
+    
+    if (result.success) {
+        loadMonitors();
+    }
+}
+
+async function deleteMonitor(id, name) {
+    if (!confirm(`Delete monitor "${name}"? This cannot be undone.`)) return;
+    
+    const response = await fetch(`/api/monitors/${id}`, {method: 'DELETE'});
+    const result = await response.json();
+    
+    if (result.success) {
+        loadMonitors();
+    }
+}
+
+async function loadMonitors() {
+    const response = await fetch('/api/monitors');
+    const data = await response.json();
+    monitors = data;
+    
+    const list = document.getElementById('monitors-list');
+    
+    if (data.length === 0) {
+        list.innerHTML = '<div class="card"><p>No monitors yet. Click "Add Monitor" to create one.</p></div>';
+        return;
+    }
+    
+    list.innerHTML = data.map(item => {
+        const monitor = item.monitor;
+        const enabled = monitor.enabled !== undefined ? monitor.enabled : 1;
+        
+        return `
+            <div class="card fade-in" style="margin-bottom: 15px;">
+                <div style="display: flex; justify-content: space-between; align-items: start;">
+                    <div style="flex: 1;">
+                        <h3 style="font-size: 1.2rem; margin-bottom: 5px;">
+                            ${monitor.name}
+                            ${!enabled ? '<span style="opacity: 0.5;">(Paused)</span>' : ''}
+                        </h3>
+                        <div style="color: #a5b4fc; font-size: 0.9rem; margin-bottom: 10px;">
+                            ${monitor.type.toUpperCase()} → ${monitor.target}
+                        </div>
+                        <div style="color: #9ca3af; font-size: 0.85rem;">
+                            Interval: ${monitor.interval}s | Timeout: ${monitor.timeout}s | Failures: ${monitor.failure_threshold}
+                        </div>
+                    </div>
+                    
+                    <div style="display: flex; gap: 8px;">
+                        <button onclick='showEditModal(${JSON.stringify(monitor).replace(/'/g, "\\'")})'  class="btn" style="padding: 8px 16px; font-size: 0.85rem;">
+                            Edit
+                        </button>
+                        <button onclick="toggleMonitor(${monitor.id})" class="btn" style="padding: 8px 16px; font-size: 0.85rem;">
+                            ${enabled ? 'Pause' : 'Resume'}
+                        </button>
+                        <button onclick="deleteMonitor(${monitor.id}, '${monitor.name}')" class="btn btn-danger" style="padding: 8px 16px; font-size: 0.85rem;">
+                            Delete
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+// Load on page load
+loadMonitors();
+
+// Close modal on escape
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') hideModal();
+});
+</script>
+{% endblock %}

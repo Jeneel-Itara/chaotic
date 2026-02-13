@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}Login - Uptime Monitor{% endblock %}
+
+{% block content %}
+<div style="min-height: 100vh; display: flex; align-items: center; justify-content: center;">
+    <div class="card fade-in" style="max-width: 400px; width: 100%; margin: 20px;">
+        <h2 style="margin-bottom: 10px; font-size: 1.8rem;">Welcome Back</h2>
+        <p style="color: #a5b4fc; margin-bottom: 30px;">Sign in to access your monitors</p>
+        
+        {% if error %}
+        <div style="background: rgba(239, 68, 68, 0.2); padding: 12px; border-radius: 8px; margin-bottom: 20px; border: 1px solid rgba(239, 68, 68, 0.3); color: #f87171;">
+            {{ error }}
+        </div>
+        {% endif %}
+        
+        <form method="POST" action="/login">
+            <div style="margin-bottom: 20px;">
+                <label style="display: block; margin-bottom: 8px; color: #a5b4fc; font-size: 0.9rem;">Username</label>
+                <input type="text" name="username" required 
+                       style="width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; color: #e4e4e7; font-size: 1rem;">
+            </div>
+            
+            <div style="margin-bottom: 25px;">
+                <label style="display: block; margin-bottom: 8px; color: #a5b4fc; font-size: 0.9rem;">Password</label>
+                <input type="password" name="password" required 
+                       style="width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; color: #e4e4e7; font-size: 1rem;">
+            </div>
+            
+            <button type="submit" class="btn btn-primary" style="width: 100%; padding: 14px; font-size: 1rem;">
+                Sign In
+            </button>
+        </form>
+        
+        <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid rgba(255, 255, 255, 0.05); text-align: center; color: #a5b4fc; font-size: 0.9rem;">
+            Default credentials: <strong>admin</strong> / <strong>admin123</strong>
+        </div>
+    </div>
+</div>
+{% endblock %}

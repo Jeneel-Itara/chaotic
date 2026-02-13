@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+
+{% block title %}Status Page{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="header fade-in">
+        <h1>System Status</h1>
+        <p>Real-time service availability</p>
+        
+        <div class="nav">
+            <a href="/">← Back to Dashboard</a>
+        </div>
+    </div>
+    
+    <div id="status-grid" class="grid">
+        <div class="loading">Loading status...</div>
+    </div>
+    
+    <div style="text-align: center; margin-top: 40px; padding: 20px; color: #a5b4fc; font-size: 0.9rem;">
+        <p>This is a public status page. No authentication required.</p>
+        <p style="margin-top: 10px;">Last updated: <span id="last-updated"></span></p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadStatus() {
+    try {
+        const response = await fetch('/api/status');
+        const data = await response.json();
+        
+        const grid = document.getElementById('status-grid');
+        document.getElementById('last-updated').textContent = new Date().toLocaleString();
+        
+        if (data.length === 0) {
+            grid.innerHTML = '<div class="card"><p>No monitors available.</p></div>';
+            return;
+        }
+        
+        // Calculate overall status
+        let upCount = 0;
+        let downCount = 0;
+        let warningCount = 0;
+        
+        data.forEach(item => {
+            if (item.latest) {
+                if (item.latest.status === 'UP') upCount++;
+                else if (item.latest.status === 'DOWN') downCount++;
+                else warningCount++;
+            }
+        });
+        
+        const totalMonitors = data.length;
+        const overallStatus = downCount > 0 ? 'down' : (warningCount > 0 ? 'warning' : 'up');
+        const overallText = downCount > 0 ? 'Partial Outage' : (warningCount > 0 ? 'Degraded Performance' : 'All Systems Operational');
+        
+        // Add overall status card
+        const overallCard = `
+            <div class="card fade-in" style="grid-column: 1 / -1; background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%);">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <h2 style="font-size: 1.5rem; margin-bottom: 5px;">${overallText}</h2>
+                        <p style="color: #a5b4fc;">${upCount} of ${totalMonitors} services operational</p>
+                    </div>
+                    <span class="status ${overallStatus}" style="font-size: 1rem; padding: 10px 24px;">${overallText.toUpperCase()}</span>
+                </div>
+            </div>
+        `;
+        
+        const monitorCards = data.map(item => {
+            const monitor = item.monitor;
+            const latest = item.latest;
+            const uptime = item.uptime.toFixed(2);
+            
+            let statusClass = 'down';
+            let statusText = 'DOWN';
+            
+            if (latest) {
+                statusClass = latest.status.toLowerCase();
+                statusText = latest.status;
+            }
+            
+            const responseTime = latest && latest.response_time ? latest.response_time.toFixed(0) + 'ms' : 'N/A';
+            const lastCheck = latest ? new Date(latest.checked_at).toLocaleString() : 'Never';
+            
+            return `
+                <div class="card fade-in">
+                    <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 15px;">
+                        <div>
+                            <h3 style="font-size: 1.1rem; margin-bottom: 5px;">${monitor.name}</h3>
+                            <div style="color: #a5b4fc; font-size: 0.8rem; text-transform: uppercase;">
+                                ${monitor.type}
+                            </div>
+                        </div>
+                        <span class="status ${statusClass}" style="font-size: 0.8rem;">${statusText}</span>
+                    </div>
+                    
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
+                        <div>
+                            <div style="font-size: 1.4rem; font-weight: 700; color: #818cf8;">${uptime}%</div>
+                            <div style="font-size: 0.75rem; color: #a5b4fc;">24h Uptime</div>
+                        </div>
+                        <div style="text-align: right;">
+                            <div style="font-size: 1.4rem; font-weight: 700; color: #818cf8;">${responseTime}</div>
+                            <div style="font-size: 0.75rem; color: #a5b4fc;">Response</div>
+                        </div>
+                    </div>
+                    
+                    <div style="font-size: 0.8rem; color: #9ca3af; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.05);">
+                        Last check: ${lastCheck}
+                    </div>
+                </div>
+            `;
+        }).join('');
+        
+        grid.innerHTML = overallCard + monitorCards;
+        
+    } catch (error) {
+        console.error('Error loading status:', error);
+        document.getElementById('status-grid').innerHTML = 
+            '<div class="card"><p style="color: #f87171;">Error loading status</p></div>';
+    }
+}
+
+// Load initially
+loadStatus();
+
+// Auto-refresh every 30 seconds
+setInterval(loadStatus, 30000);
+</script>
+{% endblock %}

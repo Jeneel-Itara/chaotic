@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Uptime Monitor{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="header fade-in">
+        <h1>Uptime Monitor</h1>
+        <p>Real-time monitoring dashboard</p>
+        
+        <div class="nav">
+            <a href="/">Dashboard</a>
+            <a href="/monitors">Manage Monitors</a>
+            <a href="/status">Public Status</a>
+            <a href="/logout" class="btn-danger">Logout</a>
+        </div>
+    </div>
+    
+    <!-- Statistics Cards -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 30px;">
+        <div class="card fade-in" style="text-align: center;">
+            <div class="metric" id="total-monitors">0</div>
+            <div class="metric-label">Total Monitors</div>
+        </div>
+        
+        <div class="card fade-in" style="text-align: center;">
+            <div class="metric" style="color: #4ade80;" id="up-monitors">0</div>
+            <div class="metric-label">Up</div>
+        </div>
+        
+        <div class="card fade-in" style="text-align: center;">
+            <div class="metric" style="color: #f87171;" id="down-monitors">0</div>
+            <div class="metric-label">Down</div>
+        </div>
+        
+        <div class="card fade-in" style="text-align: center;">
+            <div class="metric" style="color: #fbbf24;" id="paused-monitors">0</div>
+            <div class="metric-label">Paused</div>
+        </div>
+    </div>
+    
+    <div id="monitors-grid" class="grid">
+        <div class="loading">Loading monitors...</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadMonitors() {
+    try {
+        const response = await fetch('/api/monitors');
+        const data = await response.json();
+        
+        // Calculate statistics
+        let totalMonitors = data.length;
+        let upCount = 0;
+        let downCount = 0;
+        let pausedCount = 0;
+        
+        data.forEach(item => {
+            const enabled = item.monitor.enabled !== undefined ? item.monitor.enabled : 1;
+            
+            if (!enabled) {
+                pausedCount++;
+            } else if (item.latest) {
+                if (item.latest.status === 'UP') {
+                    upCount++;
+                } else if (item.latest.status === 'DOWN') {
+                    downCount++;
+                }
+            }
+        });
+        
+        // Update statistics
+        document.getElementById('total-monitors').textContent = totalMonitors;
+        document.getElementById('up-monitors').textContent = upCount;
+        document.getElementById('down-monitors').textContent = downCount;
+        document.getElementById('paused-monitors').textContent = pausedCount;
+        
+        const grid = document.getElementById('monitors-grid');
+        
+        if (data.length === 0) {
+            grid.innerHTML = '<div class="card"><p>No monitors configured yet. <a href="/monitors" style="color: #818cf8;">Add your first monitor</a></p></div>';
+            return;
+        }
+        
+        grid.innerHTML = data.map(item => {
+            const monitor = item.monitor;
+            const latest = item.latest;
+            const uptime = item.uptime.toFixed(2);
+            const hasIncident = item.has_incident;
+            const enabled = monitor.enabled !== undefined ? monitor.enabled : 1;
+            
+            let statusClass = 'down';
+            let statusText = 'DOWN';
+            
+            if (!enabled) {
+                statusClass = 'warning';
+                statusText = 'PAUSED';
+            } else if (latest) {
+                statusClass = latest.status.toLowerCase();
+                statusText = latest.status;
+            }
+            
+            const responseTime = latest && latest.response_time ? latest.response_time.toFixed(0) + 'ms' : 'N/A';
+            const lastCheck = latest ? new Date(latest.checked_at).toLocaleString() : 'Never';
+            const message = latest ? latest.message : 'No data';
+            
+            return `
+                <div class="card fade-in">
+                    <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 15px;">
+                        <div>
+                            <h3 style="font-size: 1.2rem; margin-bottom: 5px;">${monitor.name}</h3>
+                            <div style="color: #a5b4fc; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.5px;">
+                                ${monitor.type}
+                            </div>
+                        </div>
+                        <span class="status ${statusClass}">${statusText}</span>
+                    </div>
+                    
+                    ${hasIncident && enabled ? '<div style="background: rgba(239, 68, 68, 0.15); padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 0.85rem; color: #f87171;">🚨 Active Incident</div>' : ''}
+                    ${!enabled ? '<div style="background: rgba(251, 191, 36, 0.15); padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 0.85rem; color: #fbbf24;">⏸️ Monitor Paused</div>' : ''}
+                    
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+                        <div>
+                            <div class="metric">${uptime}%</div>
+                            <div class="metric-label">Uptime 24h</div>
+                        </div>
+                        <div>
+                            <div class="metric">${responseTime}</div>
+                            <div class="metric-label">Response Time</div>
+                        </div>
+                    </div>
+                    
+                    <div style="font-size: 0.85rem; color: #a5b4fc; margin-bottom: 8px;">
+                        Last check: ${lastCheck}
+                    </div>
+                    
+                    <div style="font-size: 0.85rem; color: #9ca3af; padding: 8px; background: rgba(0, 0, 0, 0.2); border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                        ${message}
+                    </div>
+                    
+                    <div style="margin-top: 15px;">
+                        <a href="/monitor/${monitor.id}" class="btn" style="width: 100%; text-align: center;">View Details</a>
+                    </div>
+                </div>
+            `;
+        }).join('');
+        
+    } catch (error) {
+        console.error('Error loading monitors:', error);
+        document.getElementById('monitors-grid').innerHTML = 
+            '<div class="card"><p style="color: #f87171;">Error loading monitors</p></div>';
+    }
+}
+
+// Load initially
+loadMonitors();
+
+// Auto-refresh every 10 seconds
+setInterval(loadMonitors, 10000);
+</script>
+{% endblock %}
